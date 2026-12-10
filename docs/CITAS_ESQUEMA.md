@@ -38,12 +38,12 @@ SUPABASE_SERVICE_ROLE_KEY=<ya configurada en el servidor>
 - Con `true`, el insert se hace con `createSupabaseServerClient({ admin: true })`, **solo después** de validar sesión, cuerpo, rate limit y propiedad de la solicitud (o rol admin). Un cliente jamás puede elegir `analista_id`.
 - Con cualquier otro valor (o sin definir) se usa el cliente del usuario y RLS decide.
 - Si está en `true` y falta la service role, responde 503.
-- La variable **no** está en `.env.example` para no chocar con el PR #5; agregarla ahí al rebasar.
+- La variable todavía no aparece en `.env.example`.
 
-## Archivos copiados temporalmente del PR #5
+## Helpers del #5
 
-Este PR sale de `main`, que no tiene los helpers de seguridad. Se copiaron **sin cambios** (mismos nombres y rutas que en `security/app-hardening-v3`, commit `3f63077`) para que el rebase sea trivial; al rebasar sobre el #5 se descartan estas copias:
+El #5 y el #6 ya están en `main` (`3377584`). Esta rama se actualizó con `git merge origin/main` (sin rebase ni force-push).
+Los helpers de seguridad (`serverAuth`, `roles`, `apiGuards`, `rateLimit`, `body`, `serverError`, `documentos/paths`) vienen ahora de `main`
+y son idénticos a él; las copias temporales del commit `ff5536b` ya no aportan cambios al diff del PR.
 
-`src/utils/auth/serverAuth.js`, `src/utils/auth/roles.js`, `src/utils/auth/apiGuards.js`, `src/utils/security/rateLimit.js`, `src/utils/http/body.js`, `src/utils/http/serverError.js`, `src/utils/documentos/paths.js`.
-
-Archivo propio de este PR (no existe en el #5): `src/utils/auth/userClient.js` (cliente de Supabase con la sesión del usuario).
+Archivo propio de este PR: `src/utils/auth/userClient.js` (cliente de Supabase con la sesión del usuario).
