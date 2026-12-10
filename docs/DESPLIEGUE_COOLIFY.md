@@ -64,6 +64,9 @@ La IP del cliente para el rate limit sale del último salto de `X-Forwarded-For`
 
 - **Traefik directo (Coolify):** deja `TRUSTED_PROXY_HOPS` vacío o en `1`, y no definas `CLIENT_IP_HEADER`.
 - **Cloudflare delante de Traefik:** define `CLIENT_IP_HEADER=cf-connecting-ip` (Cloudflare siempre lo sobrescribe con la IP real).
+  - `TRUSTED_PROXY_HOPS=2` y `CLIENT_IP_HEADER=cf-connecting-ip` solo son confiables si el origen está **cerrado a los rangos de IP de Cloudflare**
+    (<https://www.cloudflare.com/ips/>), con el firewall o las reglas del VPS aceptando solo esas IPs en 80/443.
+    Si el origen acepta conexiones directas, cualquiera puede saltarse Cloudflare y falsificar `cf-connecting-ip` y `X-Forwarded-For`.
 - Si `X-Forwarded-For` trae menos entradas que `TRUSTED_PROXY_HOPS`, se descarta y la petición cuenta como `unknown`:
   todas esas peticiones comparten un mismo contador.
 - No uses `CLIENT_IP_HEADER=x-forwarded-for`: si lo haces, se toma el último valor de la lista, nunca el primero.
