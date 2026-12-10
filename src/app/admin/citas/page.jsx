@@ -1,7 +1,7 @@
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Paper from '@mui/material/Paper';
-import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -10,7 +10,6 @@ import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
-import Link from 'next/link';
 
 import { notFound } from 'next/navigation';
 import ContainerWrapper from '@/components/ContainerWrapper';
@@ -70,11 +69,14 @@ export default async function CitasAdminPage() {
 
   const { data, error } = await supabase.from('citas').select('*').order('fecha', { ascending: false }).order('hora', { ascending: false });
 
+  // Si la consulta falla (p. ej. el esquema real de `citas` no tiene estas columnas) no se tumba la página
+  // con un 500: se registra el error y se muestra un aviso genérico, sin el mensaje de la base.
+  const loadError = Boolean(error);
   if (error) {
-    throw new Error(error.message);
+    console.error('[admin/citas]', { code: error.code, message: error.message });
   }
 
-  const citas = data || [];
+  const citas = loadError ? [] : data || [];
 
   return (
     <Box
@@ -91,18 +93,17 @@ export default async function CitasAdminPage() {
               <Typography variant="overline" sx={{ letterSpacing: 1 }}>
                 Admin
               </Typography>
-              <Button component={Link} href={`/admin/leads?token=${token}`} variant="outlined" size="small">
-                Ir a Chats & Leads
-              </Button>
             </Box>
             <Typography variant="h3">Citas presenciales</Typography>
             <Typography variant="body1" sx={{ color: 'text.secondary', maxWidth: 720 }}>
               Vista interna para revisar las citas presenciales agendadas a través del asistente virtual y del portal de Mi Cuenta.
             </Typography>
             <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-              Para acceder, utiliza la URL con el parámetro de seguridad configurado en ADMIN_CITAS_TOKEN.
+              Solo visible para administradores.
             </Typography>
           </Stack>
+
+          {loadError && <Alert severity="error">No se pudieron cargar las citas. Intenta de nuevo más tarde.</Alert>}
 
           <TableContainer component={Paper}>
             <Table size="small">
@@ -117,7 +118,7 @@ export default async function CitasAdminPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {citas.length === 0 && (
+                {!loadError && citas.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={6}>
                       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
