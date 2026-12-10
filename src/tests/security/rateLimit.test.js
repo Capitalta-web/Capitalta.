@@ -24,9 +24,9 @@ describe('rate limiter en memoria', () => {
     expect(rl.check('a', 1000).allowed).toBe(true);
   });
 
-  it('getClientIp usa x-forwarded-for', () => {
+  it('getClientIp usa el último salto de x-forwarded-for (el que agrega nuestro proxy)', () => {
     const req = new Request('https://x.test', { headers: { 'x-forwarded-for': '1.2.3.4, 10.0.0.1' } });
-    expect(getClientIp(req)).toBe('1.2.3.4');
+    expect(getClientIp(req, {})).toBe('10.0.0.1');
     expect(getClientIp(new Request('https://x.test'))).toBe('unknown');
   });
 });

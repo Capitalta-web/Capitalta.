@@ -1,5 +1,5 @@
 -- =============================================================================
--- 20261010000100_seguridad_produccion.sql
+-- 20261010054142_seguridad_produccion.sql
 -- Endurecimiento de la base de PRODUCCIÓN (proyecto Supabase "Capitalta-app",
 -- ref kzytjaiobipsgomocjxi), escrito contra su esquema REAL (inspeccionado el
 -- 10-oct-2026): profiles, solicitudes, documentos, citas, leads, config_credito,
@@ -28,7 +28,7 @@
 -- con status 'pendiente', sube documentos con upsert (status 'pendiente') y edita
 -- su perfil; el admin lee/actualiza desde el panel (is_admin()).
 -- Idempotente. Se ejecuta en una transacción. Reversión: ver
--- supabase/rollback/20261010000100_seguridad_produccion_rollback.sql
+-- supabase/rollback/20261010054142_seguridad_produccion_rollback.sql
 -- =============================================================================
 
 begin;
