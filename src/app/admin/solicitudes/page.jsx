@@ -66,6 +66,8 @@ export default function SolicitudesPage() {
   const [newStatus, setNewStatus] = useState('');
   const [notes, setNotes] = useState('');
   const [updating, setUpdating] = useState(false);
+  const [ineLoading, setIneLoading] = useState(false);
+  const [ineError, setIneError] = useState(null);
 
   // Filters
   const [filterStatus, setFilterStatus] = useState('');
@@ -117,6 +119,7 @@ export default function SolicitudesPage() {
     setSelectedSolicitud(solicitud);
     setNewStatus(solicitud.status);
     setNotes(solicitud.admin_notes || '');
+    setIneError(null);
     setModalOpen(true);
   };
 
@@ -125,6 +128,39 @@ export default function SolicitudesPage() {
     setSelectedSolicitud(null);
     setNewStatus('');
     setNotes('');
+    setIneError(null);
+  };
+
+  const handleViewIne = async () => {
+    if (!selectedSolicitud?.cliente_id) return;
+
+    setIneLoading(true);
+    setIneError(null);
+
+    try {
+      const response = await fetch(
+        `/api/admin/documentos/signed-url?cliente_id=${encodeURIComponent(selectedSolicitud.cliente_id)}&tipo=ine`,
+        { cache: 'no-store' }
+      );
+
+      if (response.status === 404) {
+        setIneError('El cliente aún no sube su INE');
+        return;
+      }
+
+      if (!response.ok) {
+        setIneError('No se pudo abrir la INE');
+        return;
+      }
+
+      const data = await response.json();
+      window.open(data.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      console.error('Error al abrir la INE:', err);
+      setIneError('No se pudo abrir la INE');
+    } finally {
+      setIneLoading(false);
+    }
   };
 
   const handleUpdateStatus = async () => {
@@ -400,6 +436,23 @@ export default function SolicitudesPage() {
                   color={statusConfig[selectedSolicitud.status]?.color || 'default'}
                   sx={{ mt: 1 }}
                 />
+              </Box>
+
+              {/* INE */}
+              <Box>
+                <Button
+                  variant="outlined"
+                  size="small"
+                  onClick={handleViewIne}
+                  disabled={ineLoading}
+                >
+                  {ineLoading ? 'Cargando...' : 'Ver INE'}
+                </Button>
+                {ineError && (
+                  <Alert severity="warning" sx={{ mt: 1 }}>
+                    {ineError}
+                  </Alert>
+                )}
               </Box>
 
               {/* New Status */}

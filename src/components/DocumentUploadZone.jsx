@@ -20,6 +20,21 @@ import {
   IconFile
 } from '@tabler/icons-react';
 import { validateFile, formatFileSize, createFilePreview, revokeFilePreview } from '@/utils/documentValidation';
+import { uploadDocumento } from '@/utils/documentos/upload';
+import { createSupabaseBrowserClient } from '@/utils/supabaseClient';
+
+// Antes llamaba a /api/documents/upload, que no existe. Ahora usa el mismo flujo que
+// /dashboard/cliente/documentos: Storage desde el navegador con la sesión del usuario (RLS),
+// siempre bajo `<uid>/<tipo>/` y con el nombre de archivo saneado.
+const TIPO_POR_DOCUMENTO = {
+  identity: 'ine',
+  ine: 'ine',
+  address: 'comprobante_domicilio',
+  comprobante_domicilio: 'comprobante_domicilio',
+  income: 'nominas',
+  nominas: 'nominas',
+  rfc: 'rfc'
+};
 
 export default function DocumentUploadZone({
   documentType = 'identity',
@@ -109,13 +124,39 @@ export default function DocumentUploadZone({
     setError(null);
     setUploadProgress(0);
 
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('documentType', documentType);
+    let progressInterval = null;
 
-      // Simulate upload progress for demo
-      const progressInterval = setInterval(() => {
+    try {
+      const supabase = createSupabaseBrowserClient();
+
+      if (!supabase) {
+        const errorMessage = 'Inicia sesión para subir documentos';
+        setError(errorMessage);
+        onError({ error: errorMessage });
+        return;
+      }
+
+      const {
+        data: { user }
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        const errorMessage = 'Inicia sesión para subir documentos';
+        setError(errorMessage);
+        onError({ error: errorMessage });
+        return;
+      }
+
+      const tipo = TIPO_POR_DOCUMENTO[documentType];
+
+      if (!tipo) {
+        const errorMessage = 'Tipo de documento no válido';
+        setError(errorMessage);
+        onError({ error: errorMessage });
+        return;
+      }
+
+      progressInterval = setInterval(() => {
         setUploadProgress(prev => {
           if (prev >= 90) {
             clearInterval(progressInterval);
@@ -125,48 +166,43 @@ export default function DocumentUploadZone({
         });
       }, 200);
 
-      // Send to API
-      const response = await fetch('/api/documents/upload', {
-        method: 'POST',
-        body: formData
+      const { documento, path } = await uploadDocumento({
+        supabase,
+        userId: user.id,
+        tipo,
+        file
       });
 
-      clearInterval(progressInterval);
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Error al subir documento');
-      }
-
-      const data = await response.json();
       setUploadProgress(100);
-
-      // Success!
       setSuccess(true);
       setFile(null);
+
       if (preview) {
         revokeFilePreview(preview);
         setPreview(null);
       }
 
-      // Call callback
       onUpload({
         documentType,
+        tipo,
         fileName: file.name,
         fileSize: file.size,
-        url: data.url,
-        id: data.id
+        path,
+        id: documento?.id
       });
 
-      // Reset after success animation
       setTimeout(() => {
         setUploadProgress(0);
       }, 2000);
     } catch (err) {
-      console.error('Upload error:', err);
-      setError(err.message || 'Error al subir el documento');
-      onError({ error: err.message });
+      console.error('Error al subir el documento:', err);
+      const errorMessage = err?.message || 'Error al subir el documento';
+      setError(errorMessage);
+      onError({ error: errorMessage });
     } finally {
+      if (progressInterval) {
+        clearInterval(progressInterval);
+      }
       setUploading(false);
     }
   };
