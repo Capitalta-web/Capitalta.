@@ -61,8 +61,12 @@ La aplicación quedará disponible en `http://localhost:3000`.
 ## Límites conocidos
 
 La IP del cliente para el rate limit sale del último salto de `X-Forwarded-For`, que agrega Traefik.
-Con Traefik directo deja `TRUSTED_PROXY_HOPS` vacío (1). Si hay otro proxy delante (p. ej. Cloudflare), usa `2`
-o define `CLIENT_IP_HEADER=cf-connecting-ip`.
+
+- **Traefik directo (Coolify):** deja `TRUSTED_PROXY_HOPS` vacío o en `1`, y no definas `CLIENT_IP_HEADER`.
+- **Cloudflare delante de Traefik:** define `CLIENT_IP_HEADER=cf-connecting-ip` (Cloudflare siempre lo sobrescribe con la IP real).
+- Si `X-Forwarded-For` trae menos entradas que `TRUSTED_PROXY_HOPS`, se descarta y la petición cuenta como `unknown`:
+  todas esas peticiones comparten un mismo contador.
+- No uses `CLIENT_IP_HEADER=x-forwarded-for`: si lo haces, se toma el último valor de la lista, nunca el primero.
 
 El rate limit se mantiene en memoria por instancia. Con una réplica funciona igual o mejor
 que en serverless. Con varias réplicas, cada una cuenta por separado.
