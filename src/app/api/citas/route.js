@@ -1,88 +1,168 @@
 import { NextResponse } from 'next/server';
 
 import { createSupabaseServerClient } from '@/utils/supabaseClient';
+import { SELECT_CITAS, combinarFechaHora, esUuid, separarFechaHora } from '@/utils/citasEsquema';
+
+const ERROR_SIN_SUPABASE = 'Servicio de citas no disponible: Supabase no está configurado';
+
+function respuestaCita(cita) {
+  const { fecha, hora } = separarFechaHora(cita.fecha_hora);
+
+  return {
+    ...cita,
+    fecha,
+    hora
+  };
+}
 
 export async function POST(request) {
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
-    // Fallback para desarrollo si no hay Supabase configurado
-    return NextResponse.json(
-      {
-        cita: {
-          id: 'mock-id',
-          status: 'mock-confirmada',
-          ...(await request.json())
-        }
-      },
-      { status: 201 }
-    );
+    return NextResponse.json({ error: ERROR_SIN_SUPABASE }, { status: 503 });
   }
 
-  const body = await request.json();
+  try {
+    let body;
 
-  const { sucursal_id, fecha, hora, nombre_cliente, email, telefono, codigo_cita, cliente_id, solicitud_id } = body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'El cuerpo de la solicitud debe ser JSON válido' }, { status: 400 });
+    }
 
-  if (!sucursal_id || !fecha || !hora || !nombre_cliente || !codigo_cita) {
-    return NextResponse.json({ error: 'Faltan campos obligatorios' }, { status: 400 });
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'El cuerpo de la solicitud debe ser un objeto JSON válido' }, { status: 400 });
+    }
+
+    const { solicitud_id, fecha, hora, fecha_hora, analista_id } = body;
+
+    if (!solicitud_id || !esUuid(solicitud_id)) {
+      return NextResponse.json({ error: 'solicitud_id es obligatorio y debe ser un UUID válido' }, { status: 400 });
+    }
+
+    if (analista_id !== undefined && analista_id !== null && !esUuid(analista_id)) {
+      return NextResponse.json({ error: 'analista_id debe ser un UUID válido' }, { status: 400 });
+    }
+
+    let fechaHora;
+
+    if (fecha_hora !== undefined && fecha_hora !== null) {
+      const combinacion = combinarFechaHora(fecha_hora, fecha_hora);
+      fechaHora = combinacion.ok ? combinacion.fechaHora : null;
+    } else {
+      const combinacion = combinarFechaHora(fecha, hora);
+      fechaHora = combinacion.ok ? combinacion.fechaHora : null;
+    }
+
+    if (!fechaHora) {
+      return NextResponse.json({ error: 'La fecha y hora no son válidas' }, { status: 400 });
+    }
+
+    const nuevaCita = {
+      solicitud_id,
+      fecha_hora: fechaHora
+    };
+
+    if (analista_id !== undefined && analista_id !== null) {
+      nuevaCita.analista_id = analista_id;
+    }
+
+    const { data, error } = await supabase.from('citas').insert(nuevaCita).select(SELECT_CITAS).single();
+
+    if (error) {
+      console.error('[api/citas]', { code: error.code });
+
+      const mensaje = error.message?.toLowerCase() || '';
+
+      if (error.code === '42501' || mensaje.includes('row-level security') || mensaje.includes('rls')) {
+        return NextResponse.json({ error: 'No hay permiso para registrar la cita' }, { status: 403 });
+      }
+
+      return NextResponse.json({ error: 'No se pudo guardar la cita' }, { status: 500 });
+    }
+
+    return NextResponse.json({ cita: respuestaCita(data) }, { status: 201 });
+  } catch {
+    return NextResponse.json({ error: 'No se pudo guardar la cita' }, { status: 500 });
   }
-
-  // Validación básica de sucursal (según valores esperados)
-  const sucursalesValidas = ['reforma', 'polanco'];
-  if (!sucursalesValidas.includes(sucursal_id.toLowerCase())) {
-    // Si no es una de las conocidas, permitimos pasar pero logueamos advertencia o rechazamos si es estricto.
-    // Para MVP flexible, lo dejamos pasar pero normalizamos a minúsculas.
-  }
-
-  const { data, error } = await supabase
-    .from('citas')
-    .insert({
-      sucursal_id: sucursal_id.toLowerCase(),
-      fecha,
-      hora,
-      nombre_cliente,
-      email,
-      telefono,
-      codigo_cita,
-      status: 'programada',
-      cliente_id,
-      solicitud_id
-    })
-    .select()
-    .single();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ cita: data }, { status: 201 });
 }
 
 export async function GET(request) {
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
-    return NextResponse.json({ error: 'Supabase no está configurado' }, { status: 500 });
+    return NextResponse.json({ error: ERROR_SIN_SUPABASE }, { status: 503 });
   }
 
-  const { searchParams } = new URL(request.url);
-  const clienteId = searchParams.get('cliente_id');
-  const codigoCita = searchParams.get('codigo_cita');
+  try {
+    const { searchParams } = new URL(request.url);
+    const solicitudId = searchParams.get('solicitud_id');
+    const codigoCita = searchParams.get('codigo_cita');
+    const clienteId = searchParams.get('cliente_id');
 
-  if (clienteId) {
-    // Buscar por cliente (si tuviéramos tabla relacionada)
-    // Por ahora, asumimos que no hay campo cliente_id en la tabla citas según mi migración anterior,
-    // pero si lo agregamos, funcionaría.
-    // Usaremos nombre_cliente o codigo por ahora para simplicidad del MVP.
-    return NextResponse.json({ error: 'Búsqueda por ID no implementada en MVP' }, { status: 501 });
+    if (codigoCita) {
+      return NextResponse.json(
+        {
+          error: 'El esquema de citas no tiene codigo_cita; utiliza solicitud_id para consultar las citas'
+        },
+        { status: 400 }
+      );
+    }
+
+    if (solicitudId) {
+      if (!esUuid(solicitudId)) {
+        return NextResponse.json({ error: 'solicitud_id debe ser un UUID válido' }, { status: 400 });
+      }
+
+      const { data, error } = await supabase
+        .from('citas')
+        .select(SELECT_CITAS)
+        .eq('solicitud_id', solicitudId)
+        .order('fecha_hora', { ascending: false });
+
+      if (error) {
+        console.error('[api/citas]', { code: error.code });
+        return NextResponse.json({ error: 'No se pudieron obtener las citas' }, { status: 500 });
+      }
+
+      return NextResponse.json({ citas: data.map(respuestaCita) }, { status: 200 });
+    }
+
+    if (clienteId) {
+      if (!esUuid(clienteId)) {
+        return NextResponse.json({ error: 'cliente_id debe ser un UUID válido' }, { status: 400 });
+      }
+
+      const { data: solicitudes, error: errorSolicitudes } = await supabase.from('solicitudes').select('id').eq('cliente_id', clienteId);
+
+      if (errorSolicitudes) {
+        console.error('[api/citas]', { code: errorSolicitudes.code });
+        return NextResponse.json({ error: 'No se pudieron obtener las citas' }, { status: 500 });
+      }
+
+      const solicitudIds = solicitudes.map(({ id }) => id);
+
+      if (solicitudIds.length === 0) {
+        return NextResponse.json({ citas: [] }, { status: 200 });
+      }
+
+      const { data, error } = await supabase
+        .from('citas')
+        .select(SELECT_CITAS)
+        .in('solicitud_id', solicitudIds)
+        .order('fecha_hora', { ascending: false });
+
+      if (error) {
+        console.error('[api/citas]', { code: error.code });
+        return NextResponse.json({ error: 'No se pudieron obtener las citas' }, { status: 500 });
+      }
+
+      return NextResponse.json({ citas: data.map(respuestaCita) }, { status: 200 });
+    }
+
+    return NextResponse.json({ error: 'Debes proporcionar solicitud_id o cliente_id' }, { status: 400 });
+  } catch {
+    return NextResponse.json({ error: 'No se pudieron obtener las citas' }, { status: 500 });
   }
-
-  if (codigoCita) {
-    const { data, error } = await supabase.from('citas').select('*').eq('codigo_cita', codigoCita).single();
-
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ cita: data }, { status: 200 });
-  }
-
-  return NextResponse.json({ error: 'Parámetros insuficientes' }, { status: 400 });
 }
