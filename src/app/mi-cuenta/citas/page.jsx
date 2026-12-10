@@ -1,11 +1,9 @@
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import Grid from '@mui/material/Grid';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
@@ -20,39 +18,9 @@ import CircularProgress from '@mui/material/CircularProgress';
 
 import ContainerWrapper from '@/components/ContainerWrapper';
 import { createSupabaseBrowserClient } from '@/utils/supabaseClient';
-import { sucursalesMock } from '@/utils/citas';
-
-function formatoFecha(fechaISO) {
-  const fecha = new Date(fechaISO);
-  return new Intl.DateTimeFormat('es-MX', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  }).format(fecha);
-}
-
-function formatoHora(hora) {
-  return hora;
-}
-
-function etiquetaEstado(estado) {
-  if (estado === 'confirmada' || estado === 'programada') {
-    return { label: 'Confirmada', color: 'primary' };
-  }
-
-  if (estado === 'completada') {
-    return { label: 'Completada', color: 'success' };
-  }
-
-  if (estado === 'cancelada') {
-    return { label: 'Cancelada', color: 'default' };
-  }
-
-  return { label: estado, color: 'default' };
-}
+import { SELECT_CITAS, esUuid, separarFechaHora, formatoFechaCita, instanteCita } from '@/utils/citasEsquema';
 
 export default function MisCitasPage() {
-  const router = useRouter();
   const [citas, setCitas] = useState([]);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState(null);
@@ -61,6 +29,8 @@ export default function MisCitasPage() {
   useEffect(() => {
     const fetchCitas = async () => {
       setLoading(true);
+      setCitas([]);
+
       const supabase = createSupabaseBrowserClient();
 
       if (!supabase) {
@@ -68,55 +38,87 @@ export default function MisCitasPage() {
         return;
       }
 
-      // Verificar sesión
       const {
         data: { session }
       } = await supabase.auth.getSession();
 
       if (!session) {
         setLoading(false);
-        // Opcional: Redirigir al login si no hay sesión
-        // router.push('/auth/login');
         return;
       }
 
       setUser(session.user);
 
-      // Obtener citas del usuario (por email)
-      const { data, error } = await supabase.from('citas').select('*').eq('email', session.user.email).order('fecha', { ascending: false });
+      const userId = session.user.id;
 
-      if (!error && data) {
-        // Enriquecer datos con nombre de sucursal
-        const citasEnriquecidas = data.map((cita) => {
-          const sucursalInfo = sucursalesMock.find((s) => s.id === cita.sucursal_id);
-          return {
-            ...cita,
-            id: cita.codigo_cita || cita.id, // Preferir codigo_cita
-            sucursal: sucursalInfo ? sucursalInfo.nombre : cita.sucursal_id,
-            direccion: sucursalInfo ? sucursalInfo.direccion : '',
-            tipoCredito: 'Crédito Revolvente', // Placeholder, podría venir de DB si existiera columna
-            monto: 0 // Placeholder
-          };
-        });
-        setCitas(citasEnriquecidas);
+      if (!esUuid(userId)) {
+        console.error('[mi-cuenta/citas]', { code: 'INVALID_USER_ID' });
+        setLoading(false);
+        return;
       }
 
+      const { data: solicitudes, error: errorSolicitudes } = await supabase.from('solicitudes').select('id').eq('cliente_id', userId);
+
+      if (errorSolicitudes) {
+        console.error('[mi-cuenta/citas]', { code: errorSolicitudes.code });
+        setCitas([]);
+        setLoading(false);
+        return;
+      }
+
+      const solicitudIds = (solicitudes || []).map(({ id }) => id).filter((id) => esUuid(id));
+
+      let consultaCitas = supabase.from('citas').select(SELECT_CITAS);
+
+      if (solicitudIds.length > 0) {
+        consultaCitas = consultaCitas.or(`solicitud_id.in.(${solicitudIds.join(',')}),analista_id.eq.${userId}`);
+      } else {
+        consultaCitas = consultaCitas.eq('analista_id', userId);
+      }
+
+      const { data: citasObtenidas, error: errorCitas } = await consultaCitas.order('fecha_hora', {
+        ascending: false
+      });
+
+      if (errorCitas) {
+        console.error('[mi-cuenta/citas]', { code: errorCitas.code });
+        setCitas([]);
+        setLoading(false);
+        return;
+      }
+
+      const citasEnriquecidas = (citasObtenidas || []).map((cita) => {
+        const { fecha, hora } = separarFechaHora(cita.fecha_hora);
+
+        return {
+          ...cita,
+          fecha,
+          hora
+        };
+      });
+
+      setCitas(citasEnriquecidas);
       setLoading(false);
     };
 
     fetchCitas();
-  }, [router]);
+  }, []);
 
   const citasFiltradas = useMemo(() => {
+    const ahora = new Date();
+
     if (filtro === 'futuras') {
-      const hoy = new Date();
-      // Resetear horas para comparar solo fechas si se desea, o mantener precisión
-      return citas.filter((cita) => new Date(`${cita.fecha}T${cita.hora}`) >= hoy);
+      return citas.filter((cita) => {
+        const instante = instanteCita(cita.fecha_hora);
+        return instante !== null && instante >= ahora;
+      });
     }
 
     if (filtro === 'pasadas') {
-      const hoy = new Date();
-      return citas.filter((cita) => new Date(`${cita.fecha}T${cita.hora}`) < hoy);
+      return citas.filter((cita) => {
+        const instante = instanteCita(cita.fecha_hora);
+        return instante !== null && instante < ahora;
+      });
     }
 
     return citas;
@@ -207,73 +209,41 @@ export default function MisCitasPage() {
                 <Table size="small">
                   <TableHead>
                     <TableRow>
-                      <TableCell>Código</TableCell>
+                      <TableCell>Solicitud</TableCell>
                       <TableCell>Fecha</TableCell>
-                      <TableCell>Sucursal</TableCell>
-                      <TableCell>Estado</TableCell>
                       <TableCell align="right">Acciones</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {citasFiltradas.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={5}>
+                        <TableCell colSpan={3}>
                           <Typography variant="body2" sx={{ color: 'text.secondary', py: 3, textAlign: 'center' }}>
                             Aún no tienes citas registradas. Agenda tu primera cita después de que tu crédito sea aprobado.
                           </Typography>
                         </TableCell>
                       </TableRow>
                     )}
-                    {citasFiltradas.map((cita) => {
-                      const { label, color } = etiquetaEstado(cita.status || cita.estado);
-
-                      return (
-                        <TableRow key={cita.id}>
-                          <TableCell>
-                            <Typography variant="body2">{cita.id}</Typography>
-                            {/* 
-                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                              {cita.tipoCredito} · {formatoMoneda(cita.monto)}
-                            </Typography> 
-                            */}
-                          </TableCell>
-                          <TableCell>
-                            <Typography variant="body2">{formatoFecha(cita.fecha)}</Typography>
-                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                              {formatoHora(cita.hora)}
-                            </Typography>
-                          </TableCell>
-                          <TableCell>
-                            <Typography variant="body2">{cita.sucursal}</Typography>
-                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                              {cita.direccion}
-                            </Typography>
-                          </TableCell>
-                          <TableCell>
-                            <Chip size="small" label={label} color={color} />
-                          </TableCell>
-                          <TableCell align="right">
-                            <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
-                              {(cita.status === 'confirmada' || cita.status === 'programada') && (
-                                <>
-                                  {/* 
-                                  <Button size="small" variant="text">
-                                    Reprogramar
-                                  </Button>
-                                  <Button size="small" variant="text" color="error">
-                                    Cancelar
-                                  </Button>
-                                  */}
-                                </>
-                              )}
-                              <Button size="small" variant="outlined">
-                                Comprobante
-                              </Button>
-                            </Stack>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
+                    {citasFiltradas.map((cita) => (
+                      <TableRow key={cita.id}>
+                        <TableCell>
+                          <Typography variant="body2" title={cita.solicitud_id}>
+                            {cita.solicitud_id?.slice(0, 8)}
+                          </Typography>
+                        </TableCell>
+                        <TableCell>
+                          <Typography variant="body2">{formatoFechaCita(cita.fecha)}</Typography>
+                          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                            {cita.hora}
+                          </Typography>
+                        </TableCell>
+                        <TableCell align="right">
+                          <Button size="small" variant="outlined">
+                            Comprobante
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
                   </TableBody>
                 </Table>
               </TableContainer>

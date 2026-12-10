@@ -1,26 +1,20 @@
 import { render, screen } from '@testing-library/react';
 
+// Esquema real de citas: id, solicitud_id, analista_id, fecha_hora.
 const citas = [
   {
-    codigo_cita: 'CITA-001',
-    fecha: '2026-12-01',
-    hora: '10:00',
-    sucursal_id: 'reforma',
-    nombre_cliente: 'Cliente Falso',
-    email: 'falso@example.com',
-    telefono: '5500000000',
-    status: 'programada',
-    id: 'c1'
+    id: 'c1',
+    solicitud_id: '11111111-1111-4111-8111-111111111111',
+    analista_id: null,
+    fecha_hora: '2026-12-01T10:00:00'
   }
 ];
 
-// from('citas').select('*').order(...).order(...) -> promesa con { data, error }
+// from('citas').select(...).order(...) -> promesa con { data, error }
 let mockResultado = { data: [], error: null };
 const mockFrom = jest.fn(() => ({
   select: jest.fn(() => ({
-    order: jest.fn(() => ({
-      order: jest.fn(() => Promise.resolve(mockResultado))
-    }))
+    order: jest.fn(() => Promise.resolve(mockResultado))
   }))
 }));
 
@@ -55,7 +49,8 @@ describe('CitasAdminPage', () => {
     render(ui);
 
     expect(screen.getByRole('heading', { name: 'Citas presenciales' })).toBeInTheDocument();
-    expect(screen.getByText('CITA-001')).toBeInTheDocument();
+    expect(screen.getByText('11111111-1111-4111-8111-111111111111')).toBeInTheDocument();
+    expect(screen.getByText('c1')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /chats.*leads/i })).not.toBeInTheDocument();
     expect(document.querySelector('a[href*="/admin/leads"]')).not.toBeInTheDocument();
     expect(screen.queryByText(/ADMIN_CITAS_TOKEN/)).not.toBeInTheDocument();
