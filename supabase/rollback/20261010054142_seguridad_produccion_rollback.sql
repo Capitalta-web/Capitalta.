@@ -1,4 +1,4 @@
--- Reversión de 20261010000100_seguridad_produccion.sql: deja políticas, funciones y
+-- Reversión de 20261010054142_seguridad_produccion.sql: deja políticas, funciones y
 -- grants como estaban el 10-oct-2026 (incluidas las vulnerabilidades). Úsese solo si
 -- la migración rompe la app y mientras se corrige.
 begin;

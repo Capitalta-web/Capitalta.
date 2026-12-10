@@ -1,5 +1,5 @@
 /**
- * Verifica supabase/migrations/20261010000100_seguridad_produccion.sql contra una
+ * Verifica supabase/migrations/20261010054142_seguridad_produccion.sql contra una
  * réplica en memoria (PGlite) del esquema REAL de producción (inspeccionado el
  * 10-oct-2026: tablas, políticas, triggers, funciones y grants), sin datos reales.
  *
@@ -10,8 +10,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MIGRATION = path.resolve('supabase/migrations/20261010000100_seguridad_produccion.sql');
-const ROLLBACK = path.resolve('supabase/rollback/20261010000100_seguridad_produccion_rollback.sql');
+const MIGRATION = path.resolve('supabase/migrations/20261010054142_seguridad_produccion.sql');
+const ROLLBACK = path.resolve('supabase/rollback/20261010054142_seguridad_produccion_rollback.sql');
 const strip = (sql) => sql.replace(/notify pgrst[^;]*;/g, '');
 
 const CLI = '00000000-0000-0000-0000-00000000000a';
