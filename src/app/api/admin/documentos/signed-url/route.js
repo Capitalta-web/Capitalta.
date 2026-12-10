@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { requireApiUser } from '@/utils/auth/apiGuards';
-import { DOCUMENT_TIPOS, isPathOwnedBy, isUuid } from '@/utils/documentos/paths';
+import { DOCUMENT_TIPOS, isPathOwnedBy, isUuid, isValidDocumentPath } from '@/utils/documentos/paths';
 import { serverErrorResponse } from '@/utils/http/serverError';
 import { createSupabaseServerClient } from '@/utils/supabaseClient';
 
@@ -46,7 +46,8 @@ export async function GET(request) {
       return NextResponse.json({ error: 'Documento no encontrado' }, { status: 404 });
     }
 
-    if (!isPathOwnedBy(doc.url, clienteId)) {
+    // Validación estricta: la ruta debe tener la forma <clienteId>/<tipo>/<ts>-<nombre>.
+    if (!isPathOwnedBy(doc.url, clienteId) || !isValidDocumentPath(doc.url, clienteId, doc.tipo)) {
       return NextResponse.json({ error: 'El documento tiene una ruta no válida' }, { status: 409 });
     }
 

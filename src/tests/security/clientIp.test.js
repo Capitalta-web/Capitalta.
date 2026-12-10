@@ -10,7 +10,32 @@ describe('getClientIp', () => {
 
     expect(getClientIp(request)).toBe('3.3.3.3');
     expect(getClientIp(request, { TRUSTED_PROXY_HOPS: '2' })).toBe('2.2.2.2');
-    expect(getClientIp(request, { TRUSTED_PROXY_HOPS: '99' })).toBe('1.1.1.1');
+    // Con más saltos que entradas no hay ninguna entrada fiable: se descarta XFF.
+    expect(getClientIp(request, { TRUSTED_PROXY_HOPS: '99' })).toBe('unknown');
+  });
+
+  test('descarta XFF cuando hay menos entradas que proxies de confianza', () => {
+    const request = { headers: new Headers({ 'x-forwarded-for': 'spoofed' }) };
+
+    expect(getClientIp(request, { TRUSTED_PROXY_HOPS: '2' })).toBe('unknown');
+  });
+
+  test('usa la IP del socket cuando XFF no es fiable', () => {
+    const request = {
+      headers: new Headers({ 'x-forwarded-for': 'spoofed' }),
+      socket: { remoteAddress: '::ffff:10.0.0.9' }
+    };
+
+    expect(getClientIp(request, { TRUSTED_PROXY_HOPS: '2' })).toBe('10.0.0.9');
+  });
+
+  test('usa el último elemento de XFF cuando hay suficientes entradas', () => {
+    const request = { headers: new Headers({ 'x-forwarded-for': 'spoofed, 9.9.9.9' }) };
+
+    // Con 2 entradas y 2 saltos de confianza la posición válida es len - hops = 0,
+    // es decir, la que escribió el primer proxy (no el último, que escribiría un
+    // proxy extra que no está declarado).
+    expect(getClientIp(request, { TRUSTED_PROXY_HOPS: '2' })).toBe('spoofed');
   });
 
   test('permite configurar una cabecera de IP', () => {
@@ -28,6 +53,14 @@ describe('getClientIp', () => {
     const request = { headers: new Headers({ 'x-forwarded-for': '1.1.1.1' }) };
 
     expect(getClientIp(request, { CLIENT_IP_HEADER: 'x bad' })).toBe('1.1.1.1');
+  });
+
+  test('con X-Forwarded-For configurado usa el último valor, nunca el primero', () => {
+    const request = {
+      headers: new Headers({ 'x-forwarded-for': 'spoofed, 8.8.8.8' })
+    };
+
+    expect(getClientIp(request, { CLIENT_IP_HEADER: 'X-Forwarded-For' })).toBe('8.8.8.8');
   });
 
   test('usa x-real-ip cuando no existe x-forwarded-for', () => {

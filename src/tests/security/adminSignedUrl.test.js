@@ -18,7 +18,7 @@ jest.mock('@/utils/supabaseClient', () => ({
 
 const CLIENT_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_CLIENT_ID = '22222222-2222-4222-8222-222222222222';
-const DOCUMENT_PATH = `${CLIENT_ID}/ine/1-ine.jpg`;
+const DOCUMENT_PATH = `${CLIENT_ID}/ine/1765000000000-ine.jpg`;
 
 function createAdminClient({ document = null, databaseError = null, signedUrlError = null } = {}) {
   const maybeSingle = jest.fn().mockResolvedValue({ data: document, error: databaseError });
@@ -95,7 +95,47 @@ describe('GET /api/admin/documentos/signed-url', () => {
       document: {
         id: 'documento-1',
         tipo: 'ine',
-        url: `${OTHER_CLIENT_ID}/ine/1-ine.jpg`,
+        url: `${OTHER_CLIENT_ID}/ine/1765000000000-ine.jpg`,
+        status: 'aprobado',
+        uploaded_at: '2025-01-01T00:00:00.000Z'
+      }
+    });
+    createSupabaseServerClient.mockReturnValue(adminClient);
+
+    const response = await GET(requestWith({ cliente_id: CLIENT_ID, tipo: 'ine' }));
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({ error: 'El documento tiene una ruta no válida' });
+    expect(adminClient.createSignedUrl).not.toHaveBeenCalled();
+  });
+
+  test('devuelve 409 si la ruta usa un tipo distinto al del documento', async () => {
+    requireApiUser.mockResolvedValue({ ok: true, user: { id: CLIENT_ID }, role: 'admin' });
+    const adminClient = createAdminClient({
+      document: {
+        id: 'documento-1',
+        tipo: 'ine',
+        url: `${CLIENT_ID}/nominas/1765000000000-n.pdf`,
+        status: 'aprobado',
+        uploaded_at: '2025-01-01T00:00:00.000Z'
+      }
+    });
+    createSupabaseServerClient.mockReturnValue(adminClient);
+
+    const response = await GET(requestWith({ cliente_id: CLIENT_ID, tipo: 'ine' }));
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({ error: 'El documento tiene una ruta no válida' });
+    expect(adminClient.createSignedUrl).not.toHaveBeenCalled();
+  });
+
+  test('devuelve 409 si la ruta no tiene timestamp', async () => {
+    requireApiUser.mockResolvedValue({ ok: true, user: { id: CLIENT_ID }, role: 'admin' });
+    const adminClient = createAdminClient({
+      document: {
+        id: 'documento-1',
+        tipo: 'ine',
+        url: `${CLIENT_ID}/ine/INE.jpg`,
         status: 'aprobado',
         uploaded_at: '2025-01-01T00:00:00.000Z'
       }

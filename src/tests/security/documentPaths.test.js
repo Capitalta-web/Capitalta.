@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 
-import { sanitizeFileName, buildDocumentPath, isPathOwnedBy } from '@/utils/documentos/paths';
+import { sanitizeFileName, buildDocumentPath, isPathOwnedBy, isValidDocumentPath } from '@/utils/documentos/paths';
 
 describe('sanitizeFileName', () => {
   test('elimina rutas y preventivas de traversal', () => {
@@ -56,5 +56,39 @@ describe('isPathOwnedBy', () => {
 
   test('rechaza otro UUID', () => {
     expect(isPathOwnedBy('22222222-2222-4222-8222-222222222222/ine/file.pdf', userId)).toBe(false);
+  });
+});
+
+describe('isValidDocumentPath', () => {
+  const clienteId = '11111111-1111-4111-8111-111111111111';
+  const ts = Date.now();
+
+  test('acepta una ruta con la forma exacta <clienteId>/<tipo>/<ts>-<nombre>', () => {
+    expect(isValidDocumentPath(`${clienteId}/ine/${ts}-INE.jpg`, clienteId, 'ine')).toBe(true);
+  });
+
+  test('rechaza un tipo distinto al del documento', () => {
+    expect(isValidDocumentPath(`${clienteId}/nominas/${ts}-n.pdf`, clienteId, 'ine')).toBe(false);
+  });
+
+  test('rechaza un segmento extra', () => {
+    expect(isValidDocumentPath(`${clienteId}/ine/x/${ts}-a.pdf`, clienteId, 'ine')).toBe(false);
+  });
+
+  test('rechaza rutas sin timestamp', () => {
+    expect(isValidDocumentPath(`${clienteId}/ine/INE.jpg`, clienteId, 'ine')).toBe(false);
+  });
+
+  test('rechaza rutas de otro cliente', () => {
+    expect(isValidDocumentPath('22222222-2222-4222-8222-222222222222/ine/1765000000000-a.pdf', clienteId, 'ine')).toBe(false);
+  });
+
+  test('rechaza URLs completas', () => {
+    expect(isValidDocumentPath(`https://example.com/${clienteId}/ine/${ts}-a.pdf`, clienteId, 'ine')).toBe(false);
+  });
+
+  test('rechaza traversal', () => {
+    expect(isValidDocumentPath(`${clienteId}/ine/..`, clienteId, 'ine')).toBe(false);
+    expect(isValidDocumentPath(`${clienteId}/ine/${ts}-..`, clienteId, 'ine')).toBe(false);
   });
 });
