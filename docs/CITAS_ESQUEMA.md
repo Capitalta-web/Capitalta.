@@ -18,7 +18,7 @@
 
 | Método | Reglas |
 | --- | --- |
-| `POST` | Rate limit por IP (5/min) → sesión (401/503) → cuerpo ≤ 8 KB (413/400) → validación → la solicitud debe ser del usuario o ser admin (403) → insert. |
+| `POST` | Rate limit por IP (5/min) → cuerpo ≤ 8 KB (413/400) → sesión (401/503) → validación → la solicitud debe ser del usuario o ser admin (403) → insert. |
 | `GET` | Sesión (401/503). `solicitud_id`: del usuario o admin (403). `cliente_id`: el propio usuario o admin (403). |
 
 Las lecturas y la comprobación de propiedad usan el cliente **con la sesión del usuario** (anon key + cookies), así que RLS actúa como segunda capa.
@@ -38,7 +38,7 @@ SUPABASE_SERVICE_ROLE_KEY=<ya configurada en el servidor>
 - Con `true`, el insert se hace con `createSupabaseServerClient({ admin: true })`, **solo después** de validar sesión, cuerpo, rate limit y propiedad de la solicitud (o rol admin). Un cliente jamás puede elegir `analista_id`.
 - Con cualquier otro valor (o sin definir) se usa el cliente del usuario y RLS decide.
 - Si está en `true` y falta la service role, responde 503.
-- La variable todavía no aparece en `.env.example`.
+- Aparece comentada y apagada en `.env.example` (`# CITAS_INSERT_WITH_SERVICE_ROLE=false`).
 
 ## Helpers del #5
 
