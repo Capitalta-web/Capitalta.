@@ -22,6 +22,9 @@
 Las variables `NEXT_PUBLIC_*` quedan incrustadas en el bundle durante el build.
 Las demás se leen al iniciar el contenedor. No expongas secretos de servidor como build args.
 
+El build falla a propósito si faltan `NEXT_PUBLIC_SUPABASE_URL` o `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+La imagen usa `TZ=America/Mexico_City`.
+
 ## Dominio y HTTPS
 
 Asigna el dominio en Coolify. Traefik gestionará el proxy y el certificado TLS.
@@ -56,6 +59,10 @@ NEXT_PUBLIC_SUPABASE_URL=... NEXT_PUBLIC_SUPABASE_ANON_KEY=... yarn build && cp 
 La aplicación quedará disponible en `http://localhost:3000`.
 
 ## Límites conocidos
+
+La IP del cliente para el rate limit sale del último salto de `X-Forwarded-For`, que agrega Traefik.
+Con Traefik directo deja `TRUSTED_PROXY_HOPS` vacío (1). Si hay otro proxy delante (p. ej. Cloudflare), usa `2`
+o define `CLIENT_IP_HEADER=cf-connecting-ip`.
 
 El rate limit se mantiene en memoria por instancia. Con una réplica funciona igual o mejor
 que en serverless. Con varias réplicas, cada una cuenta por separado.

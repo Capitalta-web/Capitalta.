@@ -27,7 +27,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Activar Yarn 4 (corepack)
         run: corepack enable
@@ -58,12 +58,21 @@ jobs:
       - name: Comprobar el código
         uses: actions/checkout@v4
 
+      # Valores ficticios: el CI nunca usa llaves reales.
       - name: Construir la imagen
         run: |
           docker build \
             --build-arg NEXT_PUBLIC_SUPABASE_URL=https://ci-dummy.supabase.co \
             --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-dummy-anon-key \
             -t capitalta:ci .
+
+      - name: Sin los build args de Supabase la imagen no se construye
+        run: |
+          if docker build --target builder -t capitalta:sin-args . > /tmp/sin-args.log 2>&1; then
+            echo "La imagen se construyó sin NEXT_PUBLIC_SUPABASE_URL/ANON_KEY y debía fallar."
+            exit 1
+          fi
+          grep -q 'Faltan los build args' /tmp/sin-args.log
 
       - name: Iniciar el contenedor
         run: |

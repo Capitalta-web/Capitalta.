@@ -7,6 +7,8 @@
 # Base común: Node 22 + Yarn 4 (versión fijada por "packageManager" en package.json) vía corepack.
 FROM node:22-bookworm-slim AS base
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+# Hora local del negocio (logs, Date local). Los resúmenes ya calculan el día en America/Mexico_City por su cuenta.
+ENV TZ=America/Mexico_City
 RUN corepack enable
 
 FROM base AS deps
@@ -34,6 +36,10 @@ ENV NEXT_PUBLIC_ANALYTICS_ID=$NEXT_PUBLIC_ANALYTICS_ID
 ENV NEXT_PUBLIC_CLARITY_ID=$NEXT_PUBLIC_CLARITY_ID
 ENV NEXT_PUBLIC_API_HOST=$NEXT_PUBLIC_API_HOST
 
+# Falla temprano si faltan las variables públicas de Supabase: sin ellas el bundle y la CSP quedarían mal.
+RUN test -n "$NEXT_PUBLIC_SUPABASE_URL" && test -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY" \
+  || (echo 'Faltan los build args NEXT_PUBLIC_SUPABASE_URL y/o NEXT_PUBLIC_SUPABASE_ANON_KEY' >&2 && exit 1)
+
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN yarn build
@@ -42,6 +48,7 @@ FROM node:22-bookworm-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
+ENV TZ=America/Mexico_City
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 ENV NEXT_TELEMETRY_DISABLED=1
