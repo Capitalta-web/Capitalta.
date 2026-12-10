@@ -25,8 +25,7 @@ export async function POST(request) {
     console.error('Sign out error:', err);
     return new Response(
       JSON.stringify({
-        error: err?.message || 'Failed to sign out',
-        code: err?.code || 'UNKNOWN_ERROR'
+        error: 'No se pudo cerrar la sesión. Intenta de nuevo.'
       }),
       { status: 500, headers: { 'Content-Type': 'application/json' } }
     );

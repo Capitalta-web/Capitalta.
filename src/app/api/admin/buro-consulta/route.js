@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAdminContext } from '@/utils/buro/server-auth';
 import { decrypt } from '@/utils/buro/crypto';
 import { consultarBuro } from '@/utils/buro/connector';
+import { serverErrorResponse } from '@/utils/http/serverError';
 
 // POST { solicitudId } -> consulta buró para esa solicitud, registra y devuelve el resultado.
 export async function POST(request) {
@@ -90,6 +91,6 @@ export async function POST(request) {
 
     return NextResponse.json({ ok: true, resultado });
   } catch (err) {
-    return NextResponse.json({ error: err?.message || 'Error' }, { status: 500 });
+    return serverErrorResponse('api/admin/buro-consulta', err);
   }
 }
