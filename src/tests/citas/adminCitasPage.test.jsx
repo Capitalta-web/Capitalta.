@@ -108,7 +108,7 @@ describe('Página de citas de administración', () => {
 
     expect(screen.getByText('No se pudieron cargar las citas. Intenta de nuevo más tarde.')).toBeInTheDocument();
     expect(container.textContent).not.toContain('Mensaje secreto de la base de datos');
-    expect(espiaConsola).toHaveBeenCalledWith('[admin/citas]', { code: 'XX000' });
+    expect(espiaConsola).toHaveBeenCalledWith('[admin/citas]', { code: 'XX000', message: 'Mensaje secreto de la base de datos' });
 
     espiaConsola.mockRestore();
   });

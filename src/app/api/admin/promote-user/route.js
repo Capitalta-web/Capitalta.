@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getAdminContext } from '@/utils/buro/server-auth';
+import { serverErrorResponse } from '@/utils/http/serverError';
 
 const VALID_ROLES = ['cliente', 'admin'];
 
@@ -46,6 +47,6 @@ export async function POST(request) {
 
     return NextResponse.json({ ok: true, role: newRole });
   } catch (err) {
-    return NextResponse.json({ error: err?.message || 'Error' }, { status: 500 });
+    return serverErrorResponse('api/admin/promote-user', err);
   }
 }

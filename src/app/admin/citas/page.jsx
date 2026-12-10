@@ -20,7 +20,7 @@ import { separarFechaHora, formatoFechaCita } from '@/utils/citasEsquema';
 export const dynamic = 'force-dynamic';
 
 export default async function CitasAdminPage() {
-  // Solo administradores (sesión + profiles.role), igual que en el PR #5.
+  // Solo administradores (sesión + profiles.role). Antes bastaba con no definir ADMIN_CITAS_TOKEN para dejarla abierta.
   await requirePageRole([ROLES.ADMIN]);
 
   const supabase = createSupabaseServerClient({ admin: true });
@@ -34,11 +34,14 @@ export default async function CitasAdminPage() {
     .select('id, solicitud_id, analista_id, fecha_hora')
     .order('fecha_hora', { ascending: false });
 
+  // Si la consulta falla (p. ej. el esquema real de `citas` no tiene estas columnas) no se tumba la página
+  // con un 500: se registra el error y se muestra un aviso genérico, sin el mensaje de la base.
+  const loadError = Boolean(error);
   if (error) {
-    console.error('[admin/citas]', { code: error.code });
+    console.error('[admin/citas]', { code: error.code, message: error.message });
   }
 
-  const citas = data || [];
+  const citas = loadError ? [] : data || [];
 
   return (
     <Box
@@ -65,7 +68,7 @@ export default async function CitasAdminPage() {
             </Typography>
           </Stack>
 
-          {error && <Alert severity="error">No se pudieron cargar las citas. Intenta de nuevo más tarde.</Alert>}
+          {loadError && <Alert severity="error">No se pudieron cargar las citas. Intenta de nuevo más tarde.</Alert>}
 
           <TableContainer component={Paper}>
             <Table size="small">
@@ -79,7 +82,7 @@ export default async function CitasAdminPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {citas.length === 0 && !error && (
+                {!loadError && citas.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={5}>
                       <Typography variant="body2" sx={{ color: 'text.secondary' }}>

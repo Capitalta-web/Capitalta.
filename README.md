@@ -2,6 +2,10 @@
 
 Plataforma web de Capitalta - Soluciones financieras.
 
+## Despliegue
+
+- Vercel (actual) o Docker/Coolify: ver [docs/DESPLIEGUE_COOLIFY.md](docs/DESPLIEGUE_COOLIFY.md).
+
 ## Stack Tecnológico
 
 - Next.js 16

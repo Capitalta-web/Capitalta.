@@ -11,7 +11,12 @@ import { createSupabaseServerClient } from '@/utils/supabaseClient';
 
 const ERROR_SIN_SUPABASE = 'Servicio de citas no disponible: Supabase no está configurado';
 
-const citasLimiter = createRateLimiter({ limit: 5, windowMs: 60000 });
+const MAX_BODY_BYTES = 8 * 1024;
+
+const citasLimiter = createRateLimiter({
+  limit: 5,
+  windowMs: 60 * 1000
+});
 
 function respuestaCita(cita) {
   const { fecha, hora } = separarFechaHora(cita.fecha_hora);
@@ -53,6 +58,14 @@ export async function POST(request) {
     );
   }
 
+  // El tamaño y el formato del cuerpo se revisan antes de la sesión (igual que en main/#5),
+  // para que un cuerpo enorme o inválido se rechace con 413/400 sin consultar la sesión.
+  const bodyResult = await readJsonBody(request, { maxBytes: MAX_BODY_BYTES });
+
+  if (!bodyResult.ok) {
+    return bodyResult.response;
+  }
+
   try {
     const auth = await requireApiUser();
 
@@ -61,12 +74,6 @@ export async function POST(request) {
     }
 
     const { user, role } = auth;
-    const bodyResult = await readJsonBody(request, { maxBytes: 8 * 1024 });
-
-    if (!bodyResult.ok) {
-      return bodyResult.response;
-    }
-
     const { solicitud_id, fecha, hora, fecha_hora, analista_id } = bodyResult.data;
 
     if (!solicitud_id || !esUuid(solicitud_id)) {

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/utils/supabaseClient';
+import { serverErrorResponse } from '@/utils/http/serverError';
 
 export async function GET(request, { params }) {
   const { slug } = await params;
@@ -66,7 +67,7 @@ export async function GET(request, { params }) {
     if (error.code === 'PGRST116') {
       return NextResponse.json({ error: 'Artículo no encontrado' }, { status: 404 });
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverErrorResponse('api/articulos', error);
   }
 
   // Si Supabase devuelve null pero tenemos el mock, lo usamos como fallback

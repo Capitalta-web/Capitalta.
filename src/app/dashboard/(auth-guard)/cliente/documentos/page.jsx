@@ -10,7 +10,6 @@ import {
   Grid,
   Card,
   Stack,
-  Button,
   LinearProgress,
   Alert,
   CircularProgress
@@ -19,6 +18,7 @@ import { IconUpload, IconCheck } from '@tabler/icons-react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createSupabaseBrowserClient } from '@/utils/supabaseClient';
+import { uploadDocumento, validateDocumentFile } from '@/utils/documentos/upload';
 
 const DOCUMENT_TYPES = [
   { id: 'ine', label: 'INE/Pasaporte', description: 'Copia de tu identificación vigente' },
@@ -70,15 +70,10 @@ export default function DocumentosPage() {
   const handleFileUpload = async (docType, file) => {
     if (!file || !user?.id) return;
 
-    // Validate
-    if (file.size > 5 * 1024 * 1024) {
-      setError('El archivo es muy grande (máx 5MB)');
-      return;
-    }
+    const validation = validateDocumentFile(file);
 
-    const validTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
-    if (!validTypes.includes(file.type)) {
-      setError('Formato no válido. Solo PDF, JPG o PNG');
+    if (!validation.valid) {
+      setError(validation.error);
       return;
     }
 
@@ -86,38 +81,18 @@ export default function DocumentosPage() {
     setError(null);
 
     try {
-      // Upload to storage
-      const fileName = `${user.id}/${docType}/${Date.now()}-${file.name}`;
-      const { data: uploadData, error: uploadError } = await supabase.storage
-        .from('documentos')
-        .upload(fileName, file, { upsert: true });
+      const { documento } = await uploadDocumento({
+        supabase,
+        userId: user.id,
+        tipo: docType,
+        file
+      });
 
-      if (uploadError) throw uploadError;
-
-      // Save to database
-      const { data: docData, error: insertError } = await supabase
-        .from('documentos')
-        .upsert(
-          [{
-            cliente_id: user.id,
-            tipo: docType,
-            url: fileName,
-            status: 'pendiente',
-            uploaded_at: new Date().toISOString()
-          }],
-          { onConflict: 'cliente_id,tipo' }
-        )
-        .select();
-
-      if (insertError) throw insertError;
-
-      // Update state
       setDocumentos(prev => ({
         ...prev,
-        [docType]: docData?.[0]
+        [docType]: documento
       }));
     } catch (err) {
-      console.error('Error uploading documento:', err);
       setError(err?.message || 'Error al cargar el documento');
     } finally {
       setUploading(null);

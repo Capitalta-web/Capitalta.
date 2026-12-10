@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAdminContext } from '@/utils/buro/server-auth';
 import { encrypt } from '@/utils/buro/crypto';
+import { serverErrorResponse } from '@/utils/http/serverError';
 
 // GET: estado de la configuración (sin exponer credenciales)
 export async function GET() {
@@ -19,7 +20,7 @@ export async function GET() {
       updated_at: data?.updated_at || null
     });
   } catch (err) {
-    return NextResponse.json({ error: err?.message || 'Error' }, { status: 500 });
+    return serverErrorResponse('api/admin/buro-config', err);
   }
 }
 
@@ -55,6 +56,6 @@ export async function POST(request) {
 
     return NextResponse.json({ ok: true });
   } catch (err) {
-    return NextResponse.json({ error: err?.message || 'Error' }, { status: 500 });
+    return serverErrorResponse('api/admin/buro-config', err);
   }
 }

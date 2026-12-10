@@ -5,6 +5,7 @@
 
 import { getAdminContext } from '@/utils/buro/server-auth';
 import { sendEmail } from '@/utils/nodemailer';
+import { serverErrorResponse } from '@/utils/http/serverError';
 
 export async function POST(request) {
   // Solo administradores
@@ -70,6 +71,6 @@ export async function POST(request) {
     });
   } catch (err) {
     console.error('Error in test-email:', err);
-    return new Response(JSON.stringify({ error: err.message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    return serverErrorResponse('api/notifications/test-email', err);
   }
 }

@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      # Valores ficticios: el build no necesita secretos reales y en CI nunca se usan llaves de producción.
+      NEXT_PUBLIC_SUPABASE_URL: https://ci-dummy.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-dummy-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: ci-dummy-service-role-key
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Activar Yarn 4 (corepack)
+        run: corepack enable
+
+      - name: Instalar dependencias
+        run: yarn install --immutable
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Tests
+        run: yarn test --ci
+
+      - name: Verificar la migración de seguridad (PGlite en memoria, réplica del esquema; nunca toca la base real)
+        run: yarn test:db
+
+      - name: Auditoría de dependencias (falla con vulnerabilidades críticas)
+        run: yarn npm audit --all --recursive --severity critical
+
+      - name: Build
+        run: yarn build
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Comprobar el código
+        uses: actions/checkout@v4
+
+      # Valores ficticios: el CI nunca usa llaves reales.
+      - name: Construir la imagen
+        run: |
+          docker build \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL=https://ci-dummy.supabase.co \
+            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-dummy-anon-key \
+            -t capitalta:ci .
+
+      - name: Sin los build args de Supabase la imagen no se construye
+        run: |
+          if docker build --target builder -t capitalta:sin-args . > /tmp/sin-args.log 2>&1; then
+            echo "La imagen se construyó sin NEXT_PUBLIC_SUPABASE_URL/ANON_KEY y debía fallar."
+            exit 1
+          fi
+          grep -q 'Faltan los build args' /tmp/sin-args.log
+
+      - name: Iniciar el contenedor
+        run: |
+          docker run -d \
+            --name capitalta-ci \
+            -e SUPABASE_SERVICE_ROLE_KEY=ci-dummy-service-role-key \
+            -p 3000:3000 \
+            capitalta:ci
+
+      - name: Esperar el endpoint de salud
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "El endpoint /api/health no respondió dentro de 60 segundos."
+          exit 1
+
+      - name: Comprobar el estado healthy del contenedor
+        run: |
+          for i in $(seq 1 90); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' capitalta-ci)
+            if [ "$status" = "healthy" ]; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "El contenedor no alcanzó el estado healthy dentro de 90 segundos."
+          exit 1
+
+      - name: Comprobar la página principal y la CSP
+        run: |
+          headers=$(mktemp)
+          body=$(mktemp)
+          curl -fsS -D "$headers" -o "$body" http://localhost:3000/
+          grep -qi '^HTTP/.* 200' "$headers"
+          grep -qi '^Content-Security-Policy:' "$headers"
+          if grep -qi '^Content-Security-Policy:.*vercel' "$headers"; then
+            echo "La CSP contiene orígenes de Vercel fuera de Vercel."
+            exit 1
+          fi
+
+      - name: Mostrar logs si la validación falla
+        if: failure()
+        run: docker logs capitalta-ci
+
+      - name: Detener el contenedor
+        if: always()
+        run: docker rm -f capitalta-ci
