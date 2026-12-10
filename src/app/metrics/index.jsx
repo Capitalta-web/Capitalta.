@@ -13,9 +13,11 @@ const gaId = process.env.NEXT_PUBLIC_ANALYTICS_ID || '';
 export default function Metrics() {
   return (
     <>
-      <SpeedInsights />
+      {/* Speed Insights solo está disponible en Vercel; en Coolify provocaría un 404. */}
+      {process.env.VERCEL === '1' && <SpeedInsights />}
       {clarityId && <MicrosoftClarity clarityId={clarityId} />}
       {gaId && <GTag gaId={gaId} />}
     </>
   );
 }
+

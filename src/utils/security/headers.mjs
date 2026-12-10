@@ -6,7 +6,7 @@
  *  - Supabase (API REST/Auth/Storage + Realtime por WebSocket), derivado de NEXT_PUBLIC_SUPABASE_URL.
  *  - Google Analytics / Tag Manager (solo si se configura NEXT_PUBLIC_ANALYTICS_ID).
  *  - Microsoft Clarity (solo si se configura NEXT_PUBLIC_CLARITY_ID).
- *  - Vercel Speed Insights (mismo origen, /_vercel/...) y la barra de Vercel en previews.
+ *  - Vercel Speed Insights y la barra de Vercel en previews (solo cuando VERCEL=1).
  *  - Imágenes de flagcdn (selector de país) y Unsplash (imágenes de respaldo del blog).
  * VerificaMex, Buró de Crédito, MailerLite y SMTP se llaman solo desde el servidor: no necesitan CSP.
  * Fuentes: next/font las sirve desde el mismo origen.
@@ -36,6 +36,7 @@ function unique(list) {
 
 export function buildCsp(env = process.env) {
   const isDev = env.NODE_ENV === 'development';
+  const isVercel = env.VERCEL === '1';
   const supabase = originOf(env.NEXT_PUBLIC_SUPABASE_URL);
   const supabaseHttp = supabase ? [supabase] : ['https://*.supabase.co'];
   const supabaseWs = supabase ? [toWebSocket(supabase)] : ['wss://*.supabase.co'];
@@ -49,8 +50,8 @@ export function buildCsp(env = process.env) {
       "'self'",
       "'unsafe-inline'",
       isDev && "'unsafe-eval'",
-      'https://va.vercel-scripts.com',
-      'https://vercel.live',
+      isVercel && 'https://va.vercel-scripts.com',
+      isVercel && 'https://vercel.live',
       ga && 'https://www.googletagmanager.com',
       clarity && 'https://*.clarity.ms'
     ]),
@@ -62,29 +63,29 @@ export function buildCsp(env = process.env) {
       ...supabaseHttp,
       'https://flagcdn.com',
       'https://images.unsplash.com',
-      'https://vercel.com',
-      'https://vercel.live',
+      isVercel && 'https://vercel.com',
+      isVercel && 'https://vercel.live',
       ga && 'https://www.googletagmanager.com',
       ga && 'https://*.google-analytics.com',
       clarity && 'https://*.clarity.ms',
       clarity && 'https://c.bing.com'
     ]),
-    'font-src': ["'self'", 'data:', 'https://vercel.live'],
+    'font-src': unique(["'self'", 'data:', isVercel && 'https://vercel.live']),
     'media-src': ["'self'", 'blob:', ...supabaseHttp],
     'connect-src': unique([
       "'self'",
       ...supabaseHttp,
       ...supabaseWs,
-      'https://vitals.vercel-insights.com',
-      'https://vercel.live',
-      'wss://ws-us3.pusher.com',
+      isVercel && 'https://vitals.vercel-insights.com',
+      isVercel && 'https://vercel.live',
+      isVercel && 'wss://ws-us3.pusher.com',
       ga && 'https://www.googletagmanager.com',
       ga && 'https://*.google-analytics.com',
       ga && 'https://*.analytics.google.com',
       clarity && 'https://*.clarity.ms',
       isDev && 'ws://localhost:*'
     ]),
-    'frame-src': ["'self'", 'https://vercel.live'],
+    'frame-src': unique(["'self'", isVercel && 'https://vercel.live']),
     'worker-src': ["'self'", 'blob:'],
     'object-src': ["'none'"],
     'base-uri': ["'self'"],
@@ -114,3 +115,4 @@ export function buildSecurityHeaders(env = process.env) {
     { key: 'X-DNS-Prefetch-Control', value: 'on' }
   ];
 }
+

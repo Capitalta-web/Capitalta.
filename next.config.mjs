@@ -2,6 +2,8 @@ import { buildSecurityHeaders } from './src/utils/security/headers.mjs';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Servidor autocontenido (.next/standalone/server.js) para Docker/Coolify; Vercel lo ignora.
+  output: 'standalone',
   poweredByHeader: false,
   modularizeImports: {
     '@mui/material': {
