@@ -10,6 +10,7 @@ import { getAdminContext } from '@/utils/buro/server-auth';
 import { sendEmail } from '@/utils/nodemailer';
 import { CONTACT_EMAIL, escapeHtml } from '@/utils/emailHtml';
 import { emailTemplates } from '@/utils/notifications/emailService';
+import { serverErrorResponse } from '@/utils/http/serverError';
 
 export async function POST(request) {
   const context = await getAdminContext();
@@ -128,6 +129,6 @@ export async function POST(request) {
     );
   } catch (err) {
     console.error('Error in solicitud-updated notification:', err);
-    return new Response(JSON.stringify({ error: err.message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    return serverErrorResponse('api/notifications/solicitud-updated', err);
   }
 }

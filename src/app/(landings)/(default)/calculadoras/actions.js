@@ -1,8 +1,50 @@
 'use server';
 
+import { headers } from 'next/headers';
+
+import { isWithinSize } from '@/utils/http/body';
+import { logServerError } from '@/utils/http/serverError';
+import { createRateLimiter, getClientIp } from '@/utils/security/rateLimit';
 import { createSupabaseServerClient } from '@/utils/supabaseClient';
 
+const LEAD_MAX_BYTES = 8 * 1024;
+const COTIZACION_MAX_BYTES = 64 * 1024;
+const MAX_AMORTIZATION_ROWS = 600;
+const MAX_NOTES_LENGTH = 4000;
+
+const leadLimiter = createRateLimiter({
+  limit: 5,
+  windowMs: 60 * 1000
+});
+
+const cotizacionLimiter = createRateLimiter({
+  limit: 10,
+  windowMs: 60 * 1000
+});
+
+function parseNotes(notas) {
+  if (typeof notas !== 'string' || notas.length > MAX_NOTES_LENGTH) return {};
+
+  try {
+    const parsed = JSON.parse(notas);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 export async function submitLeadAction(data) {
+  const ip = getClientIp({ headers: await headers() });
+  const limitResult = leadLimiter.check(`calc-lead:${ip}`);
+
+  if (!limitResult.allowed) {
+    return { success: false, error: 'Demasiadas solicitudes. Intenta de nuevo en un minuto.' };
+  }
+
+  if (!isWithinSize(data, LEAD_MAX_BYTES)) {
+    return { success: false, error: 'La solicitud es demasiado grande.' };
+  }
+
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
@@ -37,7 +79,7 @@ export async function submitLeadAction(data) {
           monto_solicitado,
           plazo_meses,
           tipo_credito,
-          ...(notas ? JSON.parse(notas) : {})
+          ...parseNotes(notas)
         }),
         estado: 'nuevo'
       })
@@ -45,64 +87,88 @@ export async function submitLeadAction(data) {
       .single();
 
     if (error) {
-      console.error('Error inserting lead:', error);
+      logServerError('calculadoras/submit-lead', error);
       return { success: false, error: 'No pudimos guardar tu información. Intenta de nuevo.' };
     }
 
     return { success: true, lead };
-  } catch (err) {
-    console.error('Unexpected error inserting lead:', err);
+  } catch (error) {
+    logServerError('calculadoras/submit-lead', error);
     return { success: false, error: 'Error inesperado al procesar la solicitud.' };
   }
 }
 
 export async function submitCotizacionAction(data) {
+  const ip = getClientIp({ headers: await headers() });
+  const limitResult = cotizacionLimiter.check(`calc-cotizacion:${ip}`);
+
+  if (!limitResult.allowed) {
+    return { success: false, error: 'Demasiadas solicitudes. Intenta de nuevo en un minuto.' };
+  }
+
+  if (!isWithinSize(data, COTIZACION_MAX_BYTES)) {
+    return { success: false, error: 'La solicitud es demasiado grande.' };
+  }
+
   const supabase = createSupabaseServerClient();
 
   if (!supabase) {
     return { success: false, error: 'Error de configuración del servidor (Supabase)' };
   }
 
-  const { lead_id, monto, plazo, tasa_anual, pago_mensual, interes_total, total_a_pagar, tabla_amortizacion } = data;
+  const {
+    lead_id: leadId,
+    monto,
+    plazo,
+    tasa_anual: tasaAnual,
+    pago_mensual: pagoMensual,
+    interes_total: interesTotal,
+    total_a_pagar: totalAPagar,
+    tabla_amortizacion: tablaAmortizacion
+  } = data;
 
   if (
-    !lead_id ||
+    !leadId ||
     !monto ||
     !plazo ||
-    !tasa_anual ||
-    !pago_mensual ||
-    !interes_total ||
-    !total_a_pagar ||
-    !Array.isArray(tabla_amortizacion) ||
-    tabla_amortizacion.length === 0
+    !tasaAnual ||
+    !pagoMensual ||
+    !interesTotal ||
+    !totalAPagar ||
+    !Array.isArray(tablaAmortizacion) ||
+    tablaAmortizacion.length === 0
   ) {
     return { success: false, error: 'Faltan datos de la cotización para guardar el registro.' };
+  }
+
+  if (tablaAmortizacion.length > MAX_AMORTIZATION_ROWS) {
+    return { success: false, error: 'La tabla de amortización excede el límite permitido.' };
   }
 
   try {
     const { data: cotizacion, error } = await supabase
       .from('cotizaciones')
       .insert({
-        lead_id,
+        lead_id: leadId,
         monto,
         plazo,
-        tasa_anual,
-        pago_mensual,
-        interes_total,
-        total_a_pagar,
-        tabla_amortizacion
+        tasa_anual: tasaAnual,
+        pago_mensual: pagoMensual,
+        interes_total: interesTotal,
+        total_a_pagar: totalAPagar,
+        tabla_amortizacion: tablaAmortizacion
       })
       .select()
       .single();
 
     if (error) {
-      console.error('Error inserting cotizacion:', error);
+      logServerError('calculadoras/submit-cotizacion', error);
       return { success: false, error: 'Error al guardar la cotización.' };
     }
 
     return { success: true, cotizacion };
-  } catch (err) {
-    console.error('Unexpected error inserting cotizacion:', err);
+  } catch (error) {
+    logServerError('calculadoras/submit-cotizacion', error);
     return { success: false, error: 'Error inesperado al guardar la cotización.' };
   }
 }
