@@ -90,6 +90,18 @@ describe('citasEsquema', () => {
       expect(esUuid('550e8400-e29b-41d4-a716-446655440000')).toBe(true);
     });
 
+    it.each(['018f7f2e-4d1e-7c3a-8b5d-9e2f1a6c4d70', '1ec9414c-232a-6b00-b3c8-9f6bdeced846', '550e8400-e29b-11d4-a716-446655440000'])(
+      'acepta las versiones 1 a 8: %s',
+      (valor) => {
+        expect(esUuid(valor)).toBe(true);
+      }
+    );
+
+    it('rechaza la versión 0 y la 9', () => {
+      expect(esUuid('550e8400-e29b-01d4-a716-446655440000')).toBe(false);
+      expect(esUuid('550e8400-e29b-91d4-a716-446655440000')).toBe(false);
+    });
+
     it.each([null, undefined, 123, '', '550e8400-e29b-41d4-a716', '550e8400e29b41d4a716446655440000', 'not-a-uuid'])(
       'rechaza el valor inválido %p',
       (valor) => {

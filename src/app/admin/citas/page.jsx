@@ -1,5 +1,4 @@
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
@@ -10,22 +9,19 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import Alert from '@mui/material/Alert';
-import Link from 'next/link';
 
 import { notFound } from 'next/navigation';
 import ContainerWrapper from '@/components/ContainerWrapper';
 import { createSupabaseServerClient } from '@/utils/supabaseClient';
+import { requirePageRole } from '@/utils/auth/serverAuth';
+import { ROLES } from '@/utils/auth/roles';
 import { separarFechaHora, formatoFechaCita } from '@/utils/citasEsquema';
 
 export const dynamic = 'force-dynamic';
 
-export default async function CitasAdminPage({ searchParams }) {
-  const token = searchParams?.token;
-  const expectedToken = process.env.ADMIN_CITAS_TOKEN;
-
-  if (expectedToken && token !== expectedToken) {
-    notFound();
-  }
+export default async function CitasAdminPage() {
+  // Solo administradores (sesión + profiles.role), igual que en el PR #5.
+  await requirePageRole([ROLES.ADMIN]);
 
   const supabase = createSupabaseServerClient({ admin: true });
 
@@ -59,16 +55,13 @@ export default async function CitasAdminPage({ searchParams }) {
               <Typography variant="overline" sx={{ letterSpacing: 1 }}>
                 Admin
               </Typography>
-              <Button component={Link} href={`/admin/leads?token=${token}`} variant="outlined" size="small">
-                Ir a Chats & Leads
-              </Button>
             </Box>
             <Typography variant="h3">Citas presenciales</Typography>
             <Typography variant="body1" sx={{ color: 'text.secondary', maxWidth: 720 }}>
               Vista interna para revisar las citas presenciales agendadas a través del asistente virtual y del portal de Mi Cuenta.
             </Typography>
             <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-              Para acceder, utiliza la URL con el parámetro de seguridad configurado en ADMIN_CITAS_TOKEN.
+              Solo visible para administradores.
             </Typography>
           </Stack>
 
